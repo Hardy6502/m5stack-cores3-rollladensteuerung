@@ -1,86 +1,31 @@
-# Bedienungsanleitung – Rollladensteuerung (M5Stack CoreS3-SE)
+# Bedienungsanleitung – Rollladensteuerung (CoreS3-SE)
 
-## 1. Übersicht & Hauptbildschirm
-Nach dem Einschalten startet die Steuerung sofort mit der aktuellen Uhrzeit (aus der eingebauten Echtzeituhr oder per WLAN/NTP) und zeigt den Hauptbildschirm an:
+## 1. Hauptbildschirm
+* **Oben links:** Aktuelle Uhrzeit und Datum. Das WLAN-Symbol zeigt den Verbindungsstatus (**Grün** = verbunden, **Orange** = sucht, **Grau** = ausgeschaltet).
+* **Zahnrad-Taste (Setup):** Öffnet das Einstellungsmenü.
+* **AUTO EIN / AUTO AUS:** Aktiviert oder deaktiviert die automatische Zeitsteuerung dauerhaft.
+* **Statuszeile:** Zeigt den aktuellen Zustand (`BEREIT`, `FAEHRT AUF`, `FAEHRT AB` oder `I2C STOERUNG!`).
+* **Schaltzeiten-Vorschau:** Zeigt den heutigen Modus (`MO-FR`, `WE` oder `FEIERTAG`) sowie die berechneten Zeiten für AUF und AB. Ein `(LIM)` bzw. `*` kennzeichnet, dass die Zeit durch dein eingestelltes Zeitfenster begrenzt wurde.
+* **Fahr-Tasten (`AUF`, `STOPP`, `AB`):** Manuelle Steuerung. Nach 60 Sekunden schaltet der Motor automatisch ab. Im Hochformat (`90° / 270°`) werden die drei Tasten breit untereinander angeordnet.
 
-* **Oben links (Uhrzeit & Datum):** Zeigt die aktuelle lokale Uhrzeit (`HH:MM:SS`) inklusive automatischer Sommer-/Winterzeit sowie das Datum (`TT.MM.JJJJ`).
-* **WLAN-Symbol (neben der Uhrzeit):**
-  * **Grün:** Mit dem WLAN verbunden (Uhrzeit wird täglich automatisch abgeglichen).
-  * **Orange:** WLAN ist eingeschaltet, Verbindung wird gesucht.
-  * **Dunkelgrau:** WLAN ist im Setup-Menü ausgeschaltet (reiner Offline-Betrieb).
-* **Zahnrad-Taste (oben Mitte):** Öffnet das Setup-Menü für Zeitfenster, Uhrzeit, WLAN und Standort.
-* **Taste `AUTO EIN` / `AUTO AUS` (oben rechts):**
-  * **`AUTO EIN` (grün):** Die automatische Steuerung nach Sonnenstand und Zeitfenster ist aktiv.
-  * **`AUTO AUS` (grau):** Die Automatik ist pausiert (z. B. im Urlaub oder bei Wartung). Manuelle Fahrten über die großen Tasten bleiben jederzeit möglich.
-* **Statuszeile (Mitte):** Zeigt den aktuellen Betriebszustand (`BEREIT`, `FAEHRT AUF`, `FAEHRT AB`, `STOPP`). Erscheint hier `RELAIS-MODUL FEHLT!`, wurde das Relais-Modul nicht erkannt.
-* **Schaltzeiten-Zeile (darunter):**
-  * Zeigt den aktiven Tagesmodus (`MO-FR` für Werktag oder `WE` für Wochenende) und die berechneten Schaltzeiten für `AUF` und `AB`.
-  * Steht hinter einer Uhrzeit **`(LIM)`**, greift deine eingestellte Begrenzung (frühestens/spätestens) statt des reinen Sonnenstands.
-  * Bei `AUTO AUS` wird `AUF: --:--  AB: --:--` angezeigt.
-* **Große Fahr-Tasten (unten):**
-  * **`AUF`:** Fährt den Rollladen hoch.
-  * **`STOPP`:** Hält die laufende Fahrt sofort an.
-  * **`AB`:** Fährt den Rollladen herunter.
+## 2. Einstellungsmenü (Zahnrad-Symbol)
+Das Menü ist in vier Reiter unterteilt:
 
-  <p align="center">
-  <img src="screenshots/Main-screen.png" alt="Hauptbildschirm" width="400">
-</p>
+### Reiter `MO-FR` (Werktage) & `SA-SO` (Wochenende / Feiertage)
+* **AUF fruehestens / spaetestens:** Legt fest, wann der Rollladen morgens frühestens öffnen darf und wann er spätestens öffnet (auch wenn die Sonne noch nicht aufgegangen ist).
+* **AB fruehestens / spaetestens:** Legt das Zeitfenster für das abendliche Schließen fest.
+* Änderungen werden erst mit **SPEICHERN** dauerhaft übernommen.
 
-> **Hinweis zum Bildschirmschoner:** Nach Ablauf der eingestellten Zeit dunkelt sich das Display automatisch ab. Der **erste Tipp** auf das abgedunkelte Display weckt den Bildschirm nur auf, ohne versehentlich eine Taste auszulösen.
+### Reiter `ZEIT` (Datum & Uhrzeit manuell stellen)
+* Über `+` und `-` lassen sich Tag, Monat, Jahr sowie Stunde und Minute direkt am Gerät einstellen (ideal für den reinen Offline-Betrieb ohne WLAN).
+* Mit **ZEIT UEBERNEHMEN** wird die Uhrzeit sofort in die interne Echtzeituhr geschrieben.
 
----
+### Reiter `WLAN/SYS` (System, WLAN, GPS & Display-Drehung)
+* **Bildschirmschoner:** Legt die Zeit in Sekunden fest, bis das Display abgedimmt wird (`AUS` = dauerhaft hell). Tippt man auf das abgedimmte Display, wird es zunächst nur aufgeweckt, ohne eine Taste auszulösen.
+* **WLAN EIN / WLAN AUS:** Schaltet das WLAN-Funkmodul komplett ein oder aus.
+* **WLAN SCAN / SSID:** Sucht nach verfügbaren WLAN-Netzen in der Umgebung und erlaubt die Eingabe von Netzwerkname und Passwort.
+* **GPS:** Ermöglicht die Eingabe der geografischen Koordinaten (Breiten- und Längengrad in Dezimalgrad) für die exakte Sonnenstandsberechnung.
+* **Drehung (`0 GRAD` / `90 GRAD` / `180 GRAD` / `270 GRAD`):** Dreht die Bildschirmanzeige bei jedem Antippen um 90° im Uhrzeigersinn weiter und speichert die Ausrichtung dauerhaft.
 
-## 2. Das Setup-Menü
-Tippe auf dem Hauptbildschirm oben auf das **Zahnrad-Symbol**. Oben im Setup-Menü stehen vier Reiter zur Auswahl:
-
-### Reiter 1: `MO-FR` (Werktags-Zeitfenster)
-Hier legst du fest, in welchem Zeitraum der Rollladen von **Montag bis Freitag** automatisch fahren darf (Einstellung über `-` und `+` in 15-Minuten-Schritten):
-
-* **`AUF fruehestens`:** Früheste Uhrzeit am Morgen (verhindert im Sommer zu frühes Hochfahren bei Sonnenaufgang um 05:30 Uhr).
-* **`AUF spaetestens`:** Späteste Uhrzeit am Morgen (sorgt im Winter dafür, dass der Rollladen spätestens zu dieser Uhrzeit hochfährt, auch wenn die Sonne erst später aufgeht).
-* **`AB fruehestens`:** Früheste Uhrzeit am Abend.
-* **`AB spaetestens`:** Späteste Uhrzeit am Abend (sorgt im Sommer dafür, dass der Rollladen abends rechtzeitig schließt).
-
-<p align="center">
-  <img src="screenshots/Schedules.png" alt="AUF/AB Zeiten einstellen" width="400">
-</p>
-
-### Reiter 2: `SA-SO` (Wochenend-Zeitfenster)
-Hier stellst du dieselben vier Grenzwerte unabhängig für **Samstag und Sonntag** ein (z. B. späteres Hochfahren am Wochenende).
-
-### Reiter 3: `ZEIT` (Uhrzeit & Datum manuell stellen)
-Falls kein WLAN genutzt wird oder die Uhrzeit nach einem langen Stromausfall gestellt werden muss:
-
-1. Stelle oben über `+` und `-` **Tag, Monat, Jahr** sowie **Stunde und Minute** ein.
-2. Tippe auf **`UHRZEIT & DATUM UEBERNEHMEN`**.
-3. Die neue Zeit wird sofort in die Systemuhr und in die batteriegepufferte Echtzeituhr (`RTC`) des Geräts gespeichert.
-
-<p align="center">
-  <img src="screenshots/Time-settings.png" alt="Uhrzeit Einstllung manuell" width="400">
-</p>
-
-### Reiter 4: `WLAN/SYS` (System, WLAN & GPS-Standort)
-* **`Bildschirmschoner`:** Stellt ein, nach wie vielen Sekunden ohne Berührung das Display abgedunkelt wird (`AUS` = Display bleibt dauerhaft hell).
-* **`WLAN EIN` / `WLAN AUS`:** Schaltet das WLAN-Funkmodul komplett ein oder aus. Im Modus `WLAN AUS` arbeitet das Gerät völlig autark ohne Funkverbindung.
-* **`WLAN SCAN / SSID`:** Öffnet das WLAN-Konfigurationsmenü:
-  1. Das Gerät sucht automatisch nach verfügbaren WLAN-Netzen (erneut suchen über **`SCAN`**).
-  2. Tippe dein WLAN in der Liste an (oder tippe in das Feld `SSID` / `Pass`, um die Bildschirmtastatur zu öffnen).
-  3. Bestätige die Tastatur mit dem Häkchen und tippe unten rechts auf **`VERBINDEN & SAVE`**.
-* **`GPS KOORDINATEN EINGEBEN`:** Öffnet das Standort-Menü zur Berechnung des lokalen Sonnenstands:
-  1. Tippe in das Feld **`Breite (N)`** (z. B. `50.2100`) und **`Laenge (E)`** (z. B. `8.4000`) und gib die Werte über das Ziffernfeld ein.
-  2. Tippe auf **`SPEICHERN`**. Die neuen Schaltzeiten werden sofort berechnet und dauerhaft gespeichert.
-
-  <p align="center">
-  <img src="screenshots/WLAN-GPS-Settings.png" alt="WLAN und GPS Einstellungen" width="400">
-</p>
-
-### Änderungen speichern oder verwerfen
-* **`SPEICHERN` (unten rechts):** Speichert alle Änderungen aus den Reitern `MO-FR`, `SA-SO` und `Bildschirmschoner` dauerhaft im Flash-Speicher und kehrt zum Hauptbildschirm zurück.
-* **`ZURUECK` (unten links):** Verwirft ungespeicherte Änderungen und kehrt zum Hauptbildschirm zurück.
-
----
-
-## 3. Verhalten nach einem Stromausfall
-* Alle eingestellten Zeitfenster, GPS-Koordinaten, WLAN-Daten sowie der Zustand von `AUTO EIN/AUS` bleiben dauerhaft gespeichert.
-* Die aktuelle Uhrzeit läuft über die eingebaute Echtzeituhr (`RTC`) weiter und wird bei aktivem WLAN automatisch wieder mit dem Zeitserver abgeglichen.
-* Aus Sicherheitsgründen bleiben nach einem Neustart beide Motor-Relais zunächst ausgeschaltet (`BEREIT`).
+## 3. Verhalten nach Stromausfall
+Alle Einstellungen, Zeitfenster, GPS-Koordinaten, die Bildschirmausrichtung sowie Datum und Uhrzeit (über die interne Pufferbatterie der Echtzeituhr) bleiben nach einem Stromausfall vollständig erhalten.

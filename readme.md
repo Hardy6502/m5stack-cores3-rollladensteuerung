@@ -1,62 +1,27 @@
-# M5Stack CoreS3-SE – Astronomische Rollladensteuerung
+# M5Stack CoreS3-SE – 24/7 Rollladensteuerung (Astro- & Zeitautomatik)
 
-Autarke Rollladensteuerung für den **M5Stack CoreS3-SE** 
+Eine ausfallsichere, netzunabhängige Rollladensteuerung für den **M5Stack CoreS3-SE** in Kombination mit dem **M5Stack 2-Relay Modul (SKU: U097)** über I²C.
 
-<p align="left">
-  <img src="screenshots/CoreS3SE.jpg" alt="M5Stack CORES3/SE" width="150">
-</p>
+## Hauptmerkmale
+* **Astronomische Steuerung (NOAA-Algorithmus):** Berechnet täglich Sonnenauf- und Sonnenuntergang anhand konfigurierbarer GPS-Koordinaten (Standard: Usingen / Hessen).
+* **Intelligente Zeitfenster & Feiertage:** Getrennte Mindest- und Höchstfahrzeiten für Werktage (`MO–FR`) und Wochenenden (`SA–SO`). Gesetzliche Feiertage in Hessen/Deutschland werden automatisch wie ein Wochenende behandelt.
+* **24/7-Hardware-Sicherheit & Motor-Schutz:**
+  * Verriegelung der Relais (kein gleichzeitiges AUF/AB möglich).
+  * 500 ms Umschalt-Totzeit bei Richtungswechsel zum Schutz des Rohrmotors.
+  * Automatische Sicherheits-Endabschaltung nach 60 Sekunden Fahrzeit.
+  * Hardware-Watchdog (10 s) & nicht-blockierende I²C-Fehlerüberwachung mit automatischer Wiederherstellung.
+* **Echtzeituhr & Offline-Betrieb:** Nutzt die interne `BM8563`-RTC inklusive automatischer Sommer-/Winterzeitumstellung (`CET/CEST`). Optionaler täglicher NTP-Abgleich per WLAN; das WLAN-Modul kann vollständig deaktiviert werden.
+* **Responsives 4-Wege-Display (`0° / 90° / 180° / 270°`):** Umschaltung in 90°-Schritten zwischen Querformat (`320 × 240 px`) und Hochformat (`240 × 320 px`) inklusive automatischer Layout-Anpassung und Flash-Speicherung.
+* **Bildschirmschoner mit Touch-Schutz:** Dimmt das Display nach einstellbarer Inaktivität ab; der erste Tipp weckt nur das Display auf, ohne versehentlich einen Fahrbefehl auszulösen.
 
-mit **Module13.2 2Relay** (I2C) 
+## Hardware & Verdrahtung
+* **Controller:** M5Stack CoreS3-SE (ESP32-S3)
+* **Aktor:** M5Stack 2-Relay Unit (`0x26`) am internen I²C-Port (`SDA = GPIO 2`, `SCL = GPIO 1`)
+  * **Relais 1:** Rollladen AUF
+  * **Relais 2:** Rollladen AB
 
-<p align="left">
-  <img src="screenshots/2-relay.jpg" alt="M5Stack 2-Relay Modul" width="150">
-</p>
-
-oder **Grove 2-Channel Relay Unit**. Berechnet täglich Sonnenauf- und -untergang anhand der lokalen GPS-Koordinaten und steuert den Rollladen innerhalb konfigurierbarer Zeitfenster – online per NTP oder komplett offline per Hardware-RTC.
-
-## Features
-* **Astronomische Steuerung:** Automatische Berechnung von Sonnenauf- und -untergang (NOAA-Algorithmus) mit einstellbaren GPS-Koordinaten (`-65°..+65° N`).
-* **Werktags-, Wochenend- & Feiertagslogik:** Einstellbare Mindest- und Höchstzeiten (`frühestens` / `spätestens`) getrennt für **Mo–Fr** und **Sa–So**. Gesetzliche Feiertage (Hessen / DE, inkl. Ostern, Himmelfahrt, Pfingsten & Fronleichnam) werden automatisch wie ein Wochenende behandelt (`FEIERTAG`).
-* **Offline- & DST-fähig:** Eingebaute Echtzeituhr (`BM8563` RTC) mit automatischer Sommer-/Winterzeitumstellung (`CET/CEST`) und täglichem NTP-Abgleich bei aktivem WLAN.
-* **24/7-Betriebssicherheit:** Integrierter ESP32-Hardware-Watchdog (10 s), gegenseitige Relais-Verriegelung, 500 ms Richtungswechsel-Totzeit sowie zyklischer I2C-Healthcheck mit automatischer Bus-Wiederherstellung.
-* **Touch-Oberfläche (LVGL 8):** Manuelle Steuerung (`AUF`, `STOPP`, `AB`), großer `AUTO EIN/AUS`-Schalter, schaltbares WLAN (`WLAN EIN/AUS`), WLAN-Scanner, manuelle Uhrzeiteinstellung und Bildschirmschoner.
-
-## Hardware & Einrichtung
-1. **Hardware:** M5Stack CoreS3-SE + M5Stack Module13.2 2Relay (`0x25`) oder 2-Channel SPST Relay Unit.
-2. **Konfiguration:** Datei `include/secrets.h` anlegen:
-   ```cpp
-   #pragma once
-   #define WIFI_SSID "DEIN_WLAN"
-   #define WIFI_PASS "DEIN_PASSWORT"
-   #define LATITUDE  XX.XXXX
-   #define LONGITUDE XX.XXXX
-   ```
-3. **Build & Flash:** Projekt in VS Code mit **PlatformIO** öffnen, kompilieren und auf den CoreS3-SE übertragen.
-
-## Bedienung (Kurzübersicht)
-* **Hauptbildschirm:** Zeigt Uhrzeit, Datum, WLAN-Status, nächste Schaltzeiten (`(LIM)` = durch Zeitfenster begrenzt), den **`AUTO EIN/AUS`**-Schalter sowie **`AUF` / `STOPP` / `AB`**.
-* **Setup-Menü (Zahnrad):**
-  * **`MO-FR` / `SA-SO`:** Früheste und späteste Schaltzeiten anpassen und mit `SPEICHERN` sichern.
-  * **`ZEIT`:** Datum und Uhrzeit manuell stellen.
-  * **`WLAN/SYS`:** Bildschirmschoner-Timeout, `WLAN EIN/AUS`, WLAN-Scan/Passwort und GPS-Koordinaten konfigurieren.
-
-<p align="center">
-  <img src="screenshots/Main-Screen.png" alt="Beschreibung des Bildes" width="400">
-</p>
-
-<p align="center">
-  <img src="screenshots/Schedules.png" alt="Beschreibung des Bildes" width="400">
-</p>
-
-<p align="center">
-  <img src="screenshots/Time-settings.png" alt="Beschreibung des Bildes" width="400">
-</p>
-
-<p align="center">
-  <img src="screenshots/WLAN-GPS-Settings.png" alt="Beschreibung des Bildes" width="400">
-</p>
-
-> **Sicherheitshinweis:** Arbeiten an 230-V-Netzspannung dürfen nur von qualifizierten Elektrofachkräften im spannungsfreien Zustand durchgeführt werden.
-
-## Lizenz
-Dieses Projekt steht unter der **MIT-Lizenz**.
+## Projektstruktur
+* `src/main.cpp` – Hauptprogramm, Hardware-Watchdog und Initialisierung
+* `include/2-relay.h` – I²C-Relaistreiber mit Motor-Totzeit, 60-s-Timeout und Bus-Recovery
+* `include/shutter_scheduler.h` – Astro-Berechnung, Feiertagskalender, RTC/NTP und NVS-Flash-Speicher
+* `include/shutter_ui.h` – LVGL-Touch-Oberfläche, 4-Wege-Layout-Manager und Bildschirmschoner
