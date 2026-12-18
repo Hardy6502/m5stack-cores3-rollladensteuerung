@@ -59,11 +59,8 @@ public:
         _ntp1 = ntp1;
         _ntp2 = ntp2;
 
-        // Gespeicherte Einstellungen laden und Zeitzone aktivieren
         loadFromFlash();
         applyTimezone();
-
-        // Sofort beim Start Uhrzeit aus der batteriegepufferten Hardware-RTC laden
         syncSystemFromRtc();
 
         if (_wifiEnabled) {
@@ -103,7 +100,6 @@ public:
 
     // Speichert neue GPS-Koordinaten (begrenzt auf gültige Breiten-/Längengrade)
     void saveGpsCoordinates(double lat, double lon) {
-        // Begrenzung auf -65..+65 Grad Breite verhindert Polarnacht-Singularitäten (NaN)
         _cfg.latitude  = constrain(lat, -65.0, 65.0);
         _cfg.longitude = constrain(lon, -180.0, 180.0);
 
@@ -127,14 +123,13 @@ public:
         t.tm_hour  = constrain(hour, 0, 23);
         t.tm_min   = constrain(minute, 0, 59);
         t.tm_sec   = constrain(second, 0, 59);
-        t.tm_isdst = -1; // Sommer-/Winterzeit automatisch aus Datum bestimmen
+        t.tm_isdst = -1;
 
         time_t epoch = mktime(&t);
         if (epoch > 0) {
             struct timeval tv = { .tv_sec = epoch, .tv_usec = 0 };
             settimeofday(&tv, nullptr);
 
-            // Hardware-RTC läuft immer in neutraler UTC-Zeit
             writeEpochToRtc(epoch);
             _timeValid = true;
 
@@ -155,7 +150,6 @@ public:
             time_t epoch = mktime(&utcTm);
             applyTimezone();
 
-            // Prüfen, ob Zeitstempel plausibel ist (> 01.01.2024)
             if (epoch > 1704067200) {
                 struct timeval tv = { .tv_sec = epoch, .tv_usec = 0 };
                 settimeofday(&tv, nullptr);
@@ -168,7 +162,6 @@ public:
                 return;
             }
         }
-        // Fallback, falls RTC noch ungesetzt ist: Kompilierzeitpunkt nutzen
         setBuildTimeFallback();
     }
 
@@ -248,6 +241,11 @@ public:
             _enabled                    = prefs.getBool("autoEn", true);
             _wifiEnabled                = prefs.getBool("wifiEn", true);
 
+            _screenRotation             = prefs.getUChar("rot", 1);
+            if (_screenRotation > 3) {
+                _screenRotation = 1;
+            }
+
             String savedSsid = prefs.getString("wifiSsid", "");
             if (savedSsid.length() > 0) {
                 _ssid = savedSsid;
@@ -277,15 +275,27 @@ public:
         }
     }
 
-    bool isEnabled() const           { return _enabled; }
-    bool isWifiConnected() const     { return _wifiEnabled && (WiFi.status() == WL_CONNECTED); }
-    bool isTimeValid() const         { return _timeValid; }
-    bool isWeekendToday() const      { return _isWeekend; }
-    bool isHolidayToday() const      { return _isHoliday; }
-    int getTargetUpMinutes() const   { return _targetUpMin; }
-    int getTargetDownMinutes() const { return _targetDownMin; }
-    bool isUpCapped() const          { return _upCapped; }
-    bool isDownCapped() const        { return _downCapped; }
+    // Schaltet die Bildschirmausrichtung zyklisch in 90°-Schritten weiter:
+    // 1 (0° Quer) -> 2 (90° Hoch) -> 3 (180° Quer) -> 0 (270° Hoch)
+    void cycleScreenRotation() {
+        _screenRotation = (_screenRotation + 1) % 4;
+        Preferences prefs;
+        if (prefs.begin("shutter", false)) {
+            prefs.putUChar("rot", _screenRotation);
+            prefs.end();
+        }
+    }
+
+    uint8_t getScreenRotation() const { return _screenRotation; }
+    bool isEnabled() const            { return _enabled; }
+    bool isWifiConnected() const      { return _wifiEnabled && (WiFi.status() == WL_CONNECTED); }
+    bool isTimeValid() const          { return _timeValid; }
+    bool isWeekendToday() const       { return _isWeekend; }
+    bool isHolidayToday() const       { return _isHoliday; }
+    int getTargetUpMinutes() const    { return _targetUpMin; }
+    int getTargetDownMinutes() const  { return _targetDownMin; }
+    bool isUpCapped() const           { return _upCapped; }
+    bool isDownCapped() const         { return _downCapped; }
 
     // Zyklische Hauptprüfung (läuft im Sekundentakt)
     void update() {
@@ -293,18 +303,14 @@ public:
         if (nowMs - _lastCheckMs < 1000) return;
         _lastCheckMs = nowMs;
 
-        // WLAN-Verbindung überwachen und bei Abbruch alle 30s neu verbinden
         handleWifiReconnect(nowMs);
 
-        // Aktuelle lokale Uhrzeit abfragen
         struct tm timeinfo;
         if (!getLocalTime(&timeinfo, 5) || timeinfo.tm_year < 124) return;
         _timeValid = true;
 
-        // Hardware-RTC 1x täglich per NTP nachsynchronisieren (gleicht Quarz-Drift aus)
         handleDailyRtcSync(timeinfo);
 
-        // Bei Tageswechsel (Mitternacht) neue Sonnenzeiten & Feiertag berechnen
         if (_calculatedDay != timeinfo.tm_yday) {
             recalculateDailyTargets(timeinfo);
             _calculatedDay = timeinfo.tm_yday;
@@ -312,7 +318,6 @@ public:
 
         if (!_enabled) return;
 
-        // Schaltpunkte prüfen (pro Tag jeweils nur einmal auslösen)
         int currentMin = timeinfo.tm_hour * 60 + timeinfo.tm_min;
         if (currentMin == _targetUpMin && _lastTriggeredUpDay != timeinfo.tm_yday) {
             _lastTriggeredUpDay = timeinfo.tm_yday;
@@ -350,6 +355,7 @@ private:
     bool _isHoliday          = false;
     bool _lastWifiConnected  = false;
     bool _ntpResyncRequested = false;
+    uint8_t _screenRotation  = 1;
 
     uint32_t _lastCheckMs     = 0;
     uint32_t _lastWifiRetryMs = 0;
@@ -363,7 +369,6 @@ private:
     int _targetDownMin = -1;
     bool _upCapped     = false;
     bool _downCapped   = false;
-
     // Aktiviert die mitteleuropäische Zeitzone inklusive Sommer-/Winterzeitregel
     void applyTimezone() {
         setenv("TZ", kTimezoneRule, 1);
@@ -394,6 +399,7 @@ private:
 
         setManualDateTime(year, month, day, hour, minute, second);
     }
+
     // Überwacht die WLAN-Verbindung und stößt bei Abbruch einen Reconnect an
     void handleWifiReconnect(uint32_t nowMs) {
         if (!_wifiEnabled) return;
@@ -412,14 +418,13 @@ private:
         if (!_wifiEnabled || WiFi.status() != WL_CONNECTED) return;
 
         if (_lastRtcSyncDay != timeinfo.tm_yday) {
-            // Nur synchronisieren, wenn ein echtes NTP-Zeitpaket angekommen ist
             if (sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) {
                 _lastRtcSyncDay = timeinfo.tm_yday;
                 _ntpResyncRequested = false;
                 time_t nowEpoch;
                 time(&nowEpoch);
                 writeEpochToRtc(nowEpoch);
-                _calculatedDay = -1; // Tagesziele mit exakter NTP-Zeit neu berechnen
+                _calculatedDay = -1;
                 Serial.printf("[Zeit] Hardware-RTC taeglich per NTP synchronisiert (%02d.%02d.%04d %02d:%02d).\n",
                               timeinfo.tm_mday, timeinfo.tm_mon + 1, timeinfo.tm_year + 1900,
                               timeinfo.tm_hour, timeinfo.tm_min);
@@ -444,12 +449,10 @@ private:
         int sunsetUtcMin  = 0;
         calcSunEventsUTC(year, month, day, _cfg.latitude, _cfg.longitude, sunriseUtcMin, sunsetUtcMin);
 
-        // Aktuellen UTC-Offset (inkl. Sommerzeit +60/+120 Min) addieren
         int tzOffsetMin = getLocalUtcOffsetMinutes(t);
         int rawUpMin    = sunriseUtcMin + tzOffsetMin + _cfg.sunriseOffsetMin;
         int rawDownMin  = sunsetUtcMin  + tzOffsetMin + _cfg.sunsetOffsetMin;
 
-        // Passende Zeitfenster-Grenzen für Werktag oder Wochenende/Feiertag wählen
         int minUp   = _isWeekend ? _cfg.earliestUpWeekendMin   : _cfg.earliestUpWeekdayMin;
         int maxUp   = _isWeekend ? _cfg.latestUpWeekendMin     : _cfg.latestUpWeekdayMin;
         int minDown = _isWeekend ? _cfg.earliestDownWeekendMin : _cfg.earliestDownWeekdayMin;
@@ -458,7 +461,6 @@ private:
         _targetUpMin   = constrain(rawUpMin,   minUp,   maxUp);
         _targetDownMin = constrain(rawDownMin, minDown, maxDown);
 
-        // Merken, ob eine Grenze gegriffen hat (für "(LIM)"-Anzeige im Display)
         _upCapped   = (_targetUpMin != rawUpMin);
         _downCapped = (_targetDownMin != rawDownMin);
     }
@@ -477,7 +479,7 @@ private:
         int k = c % 4;
         int l = (32 + 2 * e + 2 * i - h - k) % 7;
         int m = (a + 11 * h + 22 * l) / 451;
-        int easterMonth = (h + l - 7 * m + 114) / 31;       // 3 = März, 4 = April
+        int easterMonth = (h + l - 7 * m + 114) / 31;
         int easterDay   = ((h + l - 7 * m + 114) % 31) + 1;
 
         bool leap = ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0));
@@ -489,14 +491,12 @@ private:
     static bool isPublicHolidayHessen(int year, int month, int day) {
         if (month < 1 || month > 12 || day < 1 || day > 31) return false;
 
-        // Feste bundesweite Feiertage
         if (month == 1  && day == 1)  return true; // Neujahr
         if (month == 5  && day == 1)  return true; // Tag der Arbeit
         if (month == 10 && day == 3)  return true; // Tag der Deutschen Einheit
         if (month == 12 && day == 25) return true; // 1. Weihnachtsfeiertag
         if (month == 12 && day == 26) return true; // 2. Weihnachtsfeiertag
 
-        // Bewegliche Feiertage relativ zum Ostersonntag berechnen
         bool leap = ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0));
         constexpr int kMonthOffsetNorm[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
         constexpr int kMonthOffsetLeap[12] = { 0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335 };
@@ -516,7 +516,6 @@ private:
         return false;
     }
 
-    // Ermittelt den aktuellen lokalen Zeitversatz zu UTC in Minuten (+60 CET / +120 CEST)
     int getLocalUtcOffsetMinutes(const struct tm& localTm) {
         struct tm tmpTm = localTm;
         time_t localEpoch = mktime(&tmpTm);
@@ -527,7 +526,6 @@ private:
         return static_cast<int>(difftime(localEpoch, utcEpoch)) / 60;
     }
 
-    // Berechnet Sonnenaufgang und Sonnenuntergang in UTC-Minuten (NOAA-Algorithmus)
     void calcSunEventsUTC(int year, int month, int day, double lat, double lon,
                           int& sunriseMin, int& sunsetMin) {
         int n1 = floor(275.0 * month / 9.0);
@@ -540,11 +538,10 @@ private:
         sunsetMin  = calcSingleEventUTC(n, lat, lngHour, false);
     }
 
-    // Einzelereignis-Berechnung (isSunrise = true für Aufgang, false für Untergang)
     int calcSingleEventUTC(int dayOfYear, double lat, double lngHour, bool isSunrise) {
         constexpr double deg2rad = M_PI / 180.0;
         constexpr double rad2deg = 180.0 / M_PI;
-        constexpr double zenith  = 90.833; // Offizieller Sonnenzenit inkl. Refraktion
+        constexpr double zenith  = 90.833;
 
         double t = dayOfYear + ((isSunrise ? 6.0 : 18.0) - lngHour) / 24.0;
         double M = (0.9856 * t) - 3.289;
@@ -561,13 +558,12 @@ private:
         double RAquadrant = floor(RA / 90.0) * 90.0;
         RA = (RA + (Lquadrant - RAquadrant)) / 15.0;
 
-        // Numerische Absicherung der asin-Domäne [-1.0, 1.0]
         double sinDec = constrain(0.39782 * sin(L * deg2rad), -1.0, 1.0);
         double cosDec = cos(asin(sinDec));
 
         double cosH = (cos(zenith * deg2rad) - (sinDec * sin(lat * deg2rad))) / (cosDec * cos(lat * deg2rad));
-        if (cosH > 1.0)  return 720; // Sonne geht nicht auf -> Fallback 12:00 UTC
-        if (cosH < -1.0) return 0;   // Sonne geht nicht unter -> Fallback 00:00 UTC
+        if (cosH > 1.0)  return 720;
+        if (cosH < -1.0) return 0;
 
         double H = isSunrise ? (360.0 - rad2deg * acos(cosH)) : (rad2deg * acos(cosH));
         H /= 15.0;
