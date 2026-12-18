@@ -73,9 +73,11 @@ public:
         }
     }
 
-    // Schaltet das WLAN-Funkmodul dauerhaft ein oder aus und speichert den Zustand
+    // Schaltet das WLAN-Funkmodul dauerhaft ein oder aus (mit Flash-Schutz)
     void setWifiEnabled(bool enabled) {
+        if (_wifiEnabled == enabled) return;
         _wifiEnabled = enabled;
+
         Preferences prefs;
         if (prefs.begin("shutter", false)) {
             prefs.putBool("wifiEn", _wifiEnabled);
@@ -241,7 +243,8 @@ public:
             _enabled                    = prefs.getBool("autoEn", true);
             _wifiEnabled                = prefs.getBool("wifiEn", true);
 
-            _screenRotation             = prefs.getUChar("rot", 1);
+            // Standard-Ausrichtung des CoreS3-SE ist Rotation 1 (USB-C links, Querformat)
+            _screenRotation             = prefs.getUChar("rotV2", 1);
             if (_screenRotation > 3) {
                 _screenRotation = 1;
             }
@@ -265,9 +268,11 @@ public:
         }
     }
 
-    // Aktiviert oder deaktiviert die Zeitautomatik dauerhaft
+    // Aktiviert oder deaktiviert die Zeitautomatik dauerhaft (mit Flash-Schutz)
     void setEnabled(bool enabled) {
+        if (_enabled == enabled) return;
         _enabled = enabled;
+
         Preferences prefs;
         if (prefs.begin("shutter", false)) {
             prefs.putBool("autoEn", _enabled);
@@ -276,12 +281,12 @@ public:
     }
 
     // Schaltet die Bildschirmausrichtung zyklisch in 90°-Schritten weiter:
-    // 1 (0° Quer) -> 2 (90° Hoch) -> 3 (180° Quer) -> 0 (270° Hoch)
+    // 1 (0° Quer, USB links) -> 2 (90° Hoch) -> 3 (180° Quer) -> 0 (270° Hoch)
     void cycleScreenRotation() {
         _screenRotation = (_screenRotation + 1) % 4;
         Preferences prefs;
         if (prefs.begin("shutter", false)) {
-            prefs.putUChar("rot", _screenRotation);
+            prefs.putUChar("rotV2", _screenRotation);
             prefs.end();
         }
     }
@@ -518,6 +523,7 @@ private:
 
     int getLocalUtcOffsetMinutes(const struct tm& localTm) {
         struct tm tmpTm = localTm;
+        tmpTm.tm_isdst = localTm.tm_isdst;
         time_t localEpoch = mktime(&tmpTm);
         struct tm utcTm;
         gmtime_r(&localEpoch, &utcTm);

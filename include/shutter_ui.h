@@ -23,13 +23,14 @@ public:
         lv_disp_draw_buf_init(&_drawBuf, _buf1, nullptr, 320 * 40);
 
         uint8_t rot = _sched.getScreenRotation();
-        M5.Display.setRotation(rot);
-        bool portrait = (rot == 0 || rot == 2);
+        if (M5.Display.getRotation() != rot) {
+            M5.Display.setRotation(rot);
+        }
 
-        // Display-Treiber für Quer- (320x240) oder Hochformat (240x320)
+        // Display-Treiber mit echten Hardware-Abmessungen initialisieren
         lv_disp_drv_init(&_dispDrv);
-        _dispDrv.hor_res  = portrait ? 240 : 320;
-        _dispDrv.ver_res  = portrait ? 320 : 240;
+        _dispDrv.hor_res  = M5.Display.width();
+        _dispDrv.ver_res  = M5.Display.height();
         _dispDrv.flush_cb = dispFlushCb;
         _dispDrv.draw_buf = &_drawBuf;
         _disp = lv_disp_drv_register(&_dispDrv);
@@ -154,7 +155,6 @@ private:
     lv_obj_t* _lblTHour = nullptr, *_btnHrP = nullptr, *_btnHrM = nullptr;
     lv_obj_t* _lblTMin = nullptr, *_btnMinP = nullptr, *_btnMinM = nullptr;
     lv_obj_t* _btnSetTime = nullptr;
-
     // Elemente im Reiter WLAN/SYS
     lv_obj_t* _btnWifiToggle = nullptr;
     lv_obj_t* _lblWifiToggle = nullptr;
@@ -185,6 +185,7 @@ private:
     uint32_t _lastUiUpdateMs = 0;
     bool _isDimmed           = false;
     bool _wifiScanning       = false;
+
     // Setzt die Display-Helligkeit wieder auf den normalen Arbeitswert
     void wakeDisplay() {
         _lastActivityMs = millis();
@@ -232,24 +233,33 @@ private:
         lv_label_set_text(_lblWifiToggle, en ? "WLAN EIN" : "WLAN AUS");
     }
 
-    // Aktualisiert die Anzeige der nächsten berechneten Schaltzeiten (inkl. Feiertags- & Limit-Info)
+    // Aktualisiert die Anzeige der nächsten berechneten Schaltzeiten (responsiv für Quer- & Hochformat)
     void updateScheduleDisplay() {
         if (_lblSchedule == nullptr) return;
+        bool portrait = (M5.Display.height() > M5.Display.width());
 
         if (!_sched.isEnabled()) {
-            lv_label_set_text(_lblSchedule, "AUTO AUS | AUF: --:--  AB: --:--");
+            lv_label_set_text(_lblSchedule, portrait ? "AUTO AUS | --:-- / --:--" : "AUTO AUS | AUF: --:--  AB: --:--");
         } else if (_sched.isTimeValid()) {
             char upStr[8], downStr[8], schedBuf[64];
             ShutterScheduler::formatMinutes(_sched.getTargetUpMinutes(), upStr, sizeof(upStr));
             ShutterScheduler::formatMinutes(_sched.getTargetDownMinutes(), downStr, sizeof(downStr));
             const char* dayMode = _sched.isHolidayToday() ? "FEIERTAG" : (_sched.isWeekendToday() ? "WE" : "MO-FR");
-            snprintf(schedBuf, sizeof(schedBuf), "%s | AUF: %s%s  AB: %s%s",
-                     dayMode,
-                     upStr, _sched.isUpCapped() ? " (LIM)" : "",
-                     downStr, _sched.isDownCapped() ? " (LIM)" : "");
+
+            if (portrait) {
+                snprintf(schedBuf, sizeof(schedBuf), "%s | %s%s - %s%s",
+                         dayMode,
+                         upStr, _sched.isUpCapped() ? "*" : "",
+                         downStr, _sched.isDownCapped() ? "*" : "");
+            } else {
+                snprintf(schedBuf, sizeof(schedBuf), "%s | AUF: %s%s  AB: %s%s",
+                         dayMode,
+                         upStr, _sched.isUpCapped() ? " (LIM)" : "",
+                         downStr, _sched.isDownCapped() ? " (LIM)" : "");
+            }
             lv_label_set_text(_lblSchedule, schedBuf);
         } else {
-            lv_label_set_text(_lblSchedule, "AUTO AUF: --:--  |  AB: --:--");
+            lv_label_set_text(_lblSchedule, portrait ? "AUTO: --:-- / --:--" : "AUTO AUF: --:--  |  AB: --:--");
         }
     }
 
@@ -360,6 +370,7 @@ private:
         lv_obj_set_style_bg_color(_btnTabTime, lv_color_hex(idx == 2 ? 0x1F5673 : 0x2A3038), 0);
         lv_obj_set_style_bg_color(_btnTabSys,  lv_color_hex(idx == 3 ? 0x1F5673 : 0x2A3038), 0);
     }
+
     // Startet einen asynchronen, nicht-blockierenden WLAN-Scan im Hintergrund
     void runWifiScan() {
         lv_obj_clean(_listWifiScan);
@@ -434,11 +445,15 @@ private:
 
     // Passt LVGL-Auflösung und alle 4 Bildschirme an 0°, 90°, 180° oder 270° an
     void applyLayoutForRotation(uint8_t rot) {
-        bool portrait = (rot == 0 || rot == 2);
-        int W = portrait ? 240 : 320;
-        int H = portrait ? 320 : 240;
+        if (M5.Display.getRotation() != rot) {
+            M5.Display.setRotation(rot);
+        }
 
-        M5.Display.setRotation(rot);
+        // Echte Hardware-Abmessungen direkt vom Display-Treiber abfragen
+        int W = M5.Display.width();
+        int H = M5.Display.height();
+        bool portrait = (H > W);
+
         _dispDrv.hor_res = W;
         _dispDrv.ver_res = H;
         if (_disp != nullptr) {
@@ -447,9 +462,9 @@ private:
 
         // 1. Hauptbildschirm anpassen
         if (portrait) {
-            lv_obj_set_size(_btnSetup, 54, 34);
+            lv_obj_set_size(_btnSetup, 46, 34);
             lv_obj_set_pos(_btnSetup, 114, 5);
-            lv_obj_set_size(_btnAuto, 62, 34);
+            lv_obj_set_size(_btnAuto, 68, 34);
             lv_obj_align(_btnAuto, LV_ALIGN_TOP_RIGHT, -6, 5);
 
             lv_obj_set_size(_btnUp, 216, 62);
@@ -570,6 +585,11 @@ private:
             lv_label_set_text_fmt(_lblRotate, LV_SYMBOL_REFRESH " %d GRAD", deg);
         }
 
+        updateScheduleDisplay();
+        lv_obj_update_layout(_scrMain);
+        lv_obj_update_layout(_scrSetup);
+        lv_obj_update_layout(_scrWifi);
+        lv_obj_update_layout(_scrGps);
         lv_obj_invalidate(lv_scr_act());
     }
     // Baut den Hauptbildschirm mit Uhrzeit, Status, Schaltzeiten und Fahr-Buttons auf
@@ -734,6 +754,7 @@ private:
         lv_obj_center(lbl);
         return btn;
     }
+
     // Baut das Setup-Menü mit seinen 4 Reitern (MO-FR, SA-SO, ZEIT, WLAN/SYS) auf
     void buildSetupScreen() {
         _scrSetup = lv_obj_create(nullptr);
@@ -866,7 +887,6 @@ private:
         lv_obj_set_style_text_font(ls, &lv_font_montserrat_12, 0);
         lv_obj_center(ls);
     }
-
     // Baut das WLAN-Konfigurationsmenü auf
     void buildWifiScreen() {
         _scrWifi = lv_obj_create(nullptr);
@@ -928,22 +948,26 @@ private:
         lv_obj_t* lb = lv_label_create(_btnWifiBack);
         lv_label_set_text(lb, "ZURUECK");
         lv_obj_set_style_text_font(lb, &lv_font_montserrat_12, 0);
-lv_obj_center(lb);
-_btnWifiConn = lv_btn_create(_scrWifi);
-lv_obj_set_size(_btnWifiConn, 110, 34);
-lv_obj_align(_btnWifiConn, LV_ALIGN_BOTTOM_RIGHT, -10, -8);
-lv_obj_set_style_bg_color(_btnWifiConn, lv_color_hex(0x1E6B52), 0);
-lv_obj_add_event_cb(_btnWifiConn, wifiSaveCb, LV_EVENT_CLICKED, nullptr);
-lv_obj_t* lc = lv_label_create(_btnWifiConn);
-lv_label_set_text(lc, "SPEICHERN");
-lv_obj_set_style_text_font(lc, &lv_font_montserrat_12, 0);
-lv_obj_center(lc);
-_kbWifi = lv_keyboard_create(_scrWifi);
-lv_obj_set_size(_kbWifi, 320, 125);
-lv_obj_align(_kbWifi, LV_ALIGN_BOTTOM_MID, 0, 0);
-lv_obj_add_flag(_kbWifi, LV_OBJ_FLAG_HIDDEN);
-lv_obj_add_event_cb(_kbWifi, kbWifiEventCb, LV_EVENT_ALL, nullptr);
-}    // Baut das Menü zur Eingabe der geografischen GPS-Koordinaten auf
+        lv_obj_center(lb);
+
+        _btnWifiConn = lv_btn_create(_scrWifi);
+        lv_obj_set_size(_btnWifiConn, 110, 34);
+        lv_obj_align(_btnWifiConn, LV_ALIGN_BOTTOM_RIGHT, -10, -8);
+        lv_obj_set_style_bg_color(_btnWifiConn, lv_color_hex(0x1E6B52), 0);
+        lv_obj_add_event_cb(_btnWifiConn, wifiSaveCb, LV_EVENT_CLICKED, nullptr);
+        lv_obj_t* lc = lv_label_create(_btnWifiConn);
+        lv_label_set_text(lc, "SPEICHERN");
+        lv_obj_set_style_text_font(lc, &lv_font_montserrat_12, 0);
+        lv_obj_center(lc);
+
+        _kbWifi = lv_keyboard_create(_scrWifi);
+        lv_obj_set_size(_kbWifi, 320, 125);
+        lv_obj_align(_kbWifi, LV_ALIGN_BOTTOM_MID, 0, 0);
+        lv_obj_add_flag(_kbWifi, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_event_cb(_kbWifi, kbWifiEventCb, LV_EVENT_ALL, nullptr);
+    }
+
+    // Baut das Menü zur Eingabe der geografischen GPS-Koordinaten auf
     void buildGpsScreen() {
         _scrGps = lv_obj_create(nullptr);
         lv_obj_set_style_bg_color(_scrGps, lv_color_hex(0x121417), 0);
@@ -1015,7 +1039,6 @@ lv_obj_add_event_cb(_kbWifi, kbWifiEventCb, LV_EVENT_ALL, nullptr);
         lv_obj_add_flag(_kbGps, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_event_cb(_kbGps, kbGpsEventCb, LV_EVENT_ALL, nullptr);
     }
-
     // =====================================================================
     // STATISCHE C-CALLBACKS FÜR LVGL-TREIBER & BENUTZERINTERAKTIONEN
     // =====================================================================
@@ -1161,181 +1184,206 @@ lv_obj_add_event_cb(_kbWifi, kbWifiEventCb, LV_EVENT_ALL, nullptr);
 
     static void adjWeDnMaxCb(lv_event_t* e) {
         if (!_instance) return;
-int d = static_cast(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-auto& c = _instance->_tempCfg;
-c.latestDownWeekendMin = constrain(c.latestDownWeekendMin + d, 15 * 60 + 30, 23 * 60 + 45);
-if (c.latestDownWeekendMin < c.earliestDownWeekendMin) c.earliestDownWeekendMin = c.latestDownWeekendMin;
-_instance->refreshSetupLabels();
-}
-static void adjDayCb(lv_event_t* e) {
-if (!_instance) return;
-int d = static_cast(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-int maxD = getDaysInMonth(_instance->_editYear, _instance->_editMonth);
-_instance->_editDay += d;
-if (_instance->_editDay > maxD) _instance->_editDay = 1;
-if (_instance->_editDay < 1)    _instance->_editDay = maxD;
-_instance->refreshSetupLabels();
-}
-static void adjMonthCb(lv_event_t* e) {
-if (!_instance) return;
-int d = static_cast(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-_instance->_editMonth += d;
-if (_instance->_editMonth > 12) _instance->_editMonth = 1;
-if (_instance->_editMonth < 1)  _instance->_editMonth = 12;
-int maxD = getDaysInMonth(_instance->_editYear, _instance->_editMonth);
-if (_instance->_editDay > maxD) _instance->_editDay = maxD;
-_instance->refreshSetupLabels();
-}
-static void adjYearCb(lv_event_t* e) {
-if (!_instance) return;
-int d = static_cast(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-_instance->_editYear = constrain(_instance->_editYear + d, 2024, 2099);
-int maxD = getDaysInMonth(_instance->_editYear, _instance->_editMonth);
-if (_instance->_editDay > maxD) _instance->_editDay = maxD;
-_instance->refreshSetupLabels();
-}
-static void adjHourCb(lv_event_t* e) {
-if (!_instance) return;
-int d = static_cast(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-_instance->_editHour = (_instance->_editHour + d + 24) % 24;
-_instance->refreshSetupLabels();
-}
-static void adjMinuteCb(lv_event_t* e) {
-if (!_instance) return;
-int d = static_cast(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-_instance->_editMinute = (_instance->_editMinute + d + 60) % 60;
-_instance->refreshSetupLabels();
-}
-static void applyTimeCb(lv_event_t*) {
-if (!_instance) return;
-_instance->_sched.setManualDateTime(_instance->_editYear, _instance->_editMonth,
-_instance->_editDay, _instance->_editHour,
-_instance->_editMinute, 0);
-_instance->updateClockDisplay();
-lv_scr_load(_instance->_scrMain);
-}
-static void adjSsSecCb(lv_event_t* e) {
-if (!_instance) return;
-int d = static_cast(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-int next = static_cast(_instance->_tempCfg.screensaverSec) + d;
-_instance->_tempCfg.screensaverSec = static_cast<uint16_t>(constrain(next, 0, 600));
-_instance->refreshSetupLabels();
-}
-static void toggleWifiCb(lv_event_t*) {
-if (!_instance) return;
-_instance->_sched.setWifiEnabled(!_instance->_sched.isWifiEnabled());
-_instance->updateWifiToggleVisual();
-}
-// Schaltet die Bildschirmausrichtung um 90° weiter (0° -> 90° -> 180° -> 270°)
-static void rotateScreenCb(lv_event_t*) {
-if (!_instance) return;
-_instance->_sched.cycleScreenRotation();
-_instance->applyLayoutForRotation(_instance->_sched.getScreenRotation());
-}
-static void wifiScanItemCb(lv_event_t* e) {
-if (!_instance) return;
-lv_obj_t* btn = lv_event_get_target(e);
-const char* ssid = lv_list_get_btn_text(_instance->_listWifiScan, btn);
-if (ssid) {
-lv_textarea_set_text(_instance->_taSsid, ssid);
-lv_label_set_text_fmt(_instance->_lblWifiInfo, "Uebernommen: %s", ssid);
-}
-}
-static void openWifiCb(lv_event_t*) {
-if (!_instance) return;
-lv_textarea_set_text(_instance->_taSsid, _instance->_sched.getWifiSsid().c_str());
-lv_textarea_set_text(_instance->_taPass, _instance->_sched.getWifiPass().c_str());
-lv_obj_add_flag(_instance->_kbWifi, LV_OBJ_FLAG_HIDDEN);
-lv_scr_load(_instance->_scrWifi);
-_instance->runWifiScan();
-}
-static void wifiRescanCb(lv_event_t*) {
-if (!_instance) return;
-lv_obj_add_flag(_instance->_kbWifi, LV_OBJ_FLAG_HIDDEN);
-_instance->runWifiScan();
-}
-static void wifiFocusCb(lv_event_t* e) {
-if (!_instance) return;
-lv_keyboard_set_textarea(_instance->_kbWifi, lv_event_get_target(e));
-lv_obj_clear_flag(_instance->_kbWifi, LV_OBJ_FLAG_HIDDEN);
-}
-static void kbWifiEventCb(lv_event_t* e) {
-if (!_instance) return;
-lv_event_code_t code = lv_event_get_code(e);
-if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
-lv_obj_add_flag(_instance->_kbWifi, LV_OBJ_FLAG_HIDDEN);
-}
-}
-static void wifiBackCb(lv_event_t*) {
-if (!_instance) return;
-_instance->_wifiScanning = false;
-WiFi.scanDelete();
-lv_obj_add_flag(_instance->_kbWifi, LV_OBJ_FLAG_HIDDEN);
-lv_scr_load(_instance->_scrSetup);
-}
-static void wifiSaveCb(lv_event_t*) {
-if (!_instance) return;
-_instance->_wifiScanning = false;
-WiFi.scanDelete();
-lv_obj_add_flag(_instance->_kbWifi, LV_OBJ_FLAG_HIDDEN);
-String newSsid = lv_textarea_get_text(_instance->_taSsid);
-String newPass = lv_textarea_get_text(_instance->_taPass);
-newSsid.trim();
-if (newSsid.length() > 0) {
-_instance->_sched.saveWifiCredentials(newSsid, newPass);
-}
-lv_scr_load(_instance->_scrMain);
-}
-static void openGpsCb(lv_event_t*) {
-if (!_instance) return;
-char latBuf[20], lonBuf[20];
-snprintf(latBuf, sizeof(latBuf), "%.4f", _instance->_sched.config().latitude);
-snprintf(lonBuf, sizeof(lonBuf), "%.4f", _instance->_sched.config().longitude);
-lv_textarea_set_text(_instance->_taLat, latBuf);
-lv_textarea_set_text(_instance->_taLon, lonBuf);
-lv_label_set_text(_instance->_lblGpsMsg, "Dezimalgrad (z.B. 50.21 / 8.40)");
-lv_obj_add_flag(_instance->_kbGps, LV_OBJ_FLAG_HIDDEN);
-lv_scr_load(_instance->_scrGps);
-}
-static void gpsFocusCb(lv_event_t* e) {
-if (!_instance) return;
-lv_keyboard_set_textarea(_instance->_kbGps, lv_event_get_target(e));
-lv_obj_clear_flag(_instance->_kbGps, LV_OBJ_FLAG_HIDDEN);
-}
-static void kbGpsEventCb(lv_event_t* e) {
-if (!_instance) return;
-lv_event_code_t code = lv_event_get_code(e);
-if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
-lv_obj_add_flag(_instance->_kbGps, LV_OBJ_FLAG_HIDDEN);
-}
-}
-static void gpsBackCb(lv_event_t*) {
-if (!_instance) return;
-lv_obj_add_flag(_instance->_kbGps, LV_OBJ_FLAG_HIDDEN);
-lv_scr_load(_instance->_scrSetup);
-}
-static void gpsSaveCb(lv_event_t*) {
-if (!_instance) return;
-lv_obj_add_flag(_instance->_kbGps, LV_OBJ_FLAG_HIDDEN);
-String latStr = lv_textarea_get_text(_instance->_taLat);
-String lonStr = lv_textarea_get_text(_instance->_taLon);
-latStr.replace(',', '.');
-lonStr.replace(',', '.');
-latStr.trim();
-lonStr.trim();
-char* endLat = nullptr;
-char* endLon = nullptr;
-double newLat = strtod(latStr.c_str(), &endLat);
-double newLon = strtod(lonStr.c_str(), &endLon);
-if (latStr.length() == 0 || lonStr.length() == 0 ||
-*endLat != '\0' || *endLon != '\0' ||
-newLat < -65.0 || newLat > 65.0 || newLon < -180.0 || newLon > 180.0) {
-lv_label_set_text(_instance->_lblGpsMsg, "Ungueltige Koordinaten (-65..65)!");
-return;
-}
-_instance->_sched.saveGpsCoordinates(newLat, newLon);
-_instance->updateScheduleDisplay();
-lv_scr_load(_instance->_scrMain);
-}
+        int d = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+        auto& c = _instance->_tempCfg;
+        c.latestDownWeekendMin = constrain(c.latestDownWeekendMin + d, 15 * 60 + 30, 23 * 60 + 45);
+        if (c.latestDownWeekendMin < c.earliestDownWeekendMin) c.earliestDownWeekendMin = c.latestDownWeekendMin;
+        _instance->refreshSetupLabels();
+    }
+
+    static void adjDayCb(lv_event_t* e) {
+        if (!_instance) return;
+        int d = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+        int maxD = getDaysInMonth(_instance->_editYear, _instance->_editMonth);
+        _instance->_editDay += d;
+        if (_instance->_editDay > maxD) _instance->_editDay = 1;
+        if (_instance->_editDay < 1)    _instance->_editDay = maxD;
+        _instance->refreshSetupLabels();
+    }
+
+    static void adjMonthCb(lv_event_t* e) {
+        if (!_instance) return;
+        int d = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+        _instance->_editMonth += d;
+        if (_instance->_editMonth > 12) _instance->_editMonth = 1;
+        if (_instance->_editMonth < 1)  _instance->_editMonth = 12;
+        int maxD = getDaysInMonth(_instance->_editYear, _instance->_editMonth);
+        if (_instance->_editDay > maxD) _instance->_editDay = maxD;
+        _instance->refreshSetupLabels();
+    }
+
+    static void adjYearCb(lv_event_t* e) {
+        if (!_instance) return;
+        int d = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+        _instance->_editYear = constrain(_instance->_editYear + d, 2024, 2099);
+        int maxD = getDaysInMonth(_instance->_editYear, _instance->_editMonth);
+        if (_instance->_editDay > maxD) _instance->_editDay = maxD;
+        _instance->refreshSetupLabels();
+    }
+
+    static void adjHourCb(lv_event_t* e) {
+        if (!_instance) return;
+        int d = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+        _instance->_editHour = (_instance->_editHour + d + 24) % 24;
+        _instance->refreshSetupLabels();
+    }
+
+    static void adjMinuteCb(lv_event_t* e) {
+        if (!_instance) return;
+        int d = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+        _instance->_editMinute = (_instance->_editMinute + d + 60) % 60;
+        _instance->refreshSetupLabels();
+    }
+
+    static void applyTimeCb(lv_event_t*) {
+        if (!_instance) return;
+        _instance->_sched.setManualDateTime(_instance->_editYear, _instance->_editMonth,
+                                            _instance->_editDay, _instance->_editHour,
+                                            _instance->_editMinute, 0);
+        _instance->updateClockDisplay();
+        lv_scr_load(_instance->_scrMain);
+    }
+
+    static void adjSsSecCb(lv_event_t* e) {
+        if (!_instance) return;
+        int d = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+        int next = static_cast<int>(_instance->_tempCfg.screensaverSec) + d;
+        _instance->_tempCfg.screensaverSec = static_cast<uint16_t>(constrain(next, 0, 600));
+        _instance->refreshSetupLabels();
+    }
+
+    static void toggleWifiCb(lv_event_t*) {
+        if (!_instance) return;
+        _instance->_sched.setWifiEnabled(!_instance->_sched.isWifiEnabled());
+        _instance->updateWifiToggleVisual();
+    }
+
+    // Schaltet die Bildschirmausrichtung um 90° weiter (0° -> 90° -> 180° -> 270°)
+    static void rotateScreenCb(lv_event_t*) {
+        if (!_instance) return;
+        _instance->_sched.cycleScreenRotation();
+        _instance->applyLayoutForRotation(_instance->_sched.getScreenRotation());
+    }
+
+    static void wifiScanItemCb(lv_event_t* e) {
+        if (!_instance) return;
+        lv_obj_t* btn = lv_event_get_target(e);
+        const char* ssid = lv_list_get_btn_text(_instance->_listWifiScan, btn);
+        if (ssid) {
+            lv_textarea_set_text(_instance->_taSsid, ssid);
+            lv_label_set_text_fmt(_instance->_lblWifiInfo, "Uebernommen: %s", ssid);
+        }
+    }
+
+    static void openWifiCb(lv_event_t*) {
+        if (!_instance) return;
+        lv_textarea_set_text(_instance->_taSsid, _instance->_sched.getWifiSsid().c_str());
+        lv_textarea_set_text(_instance->_taPass, _instance->_sched.getWifiPass().c_str());
+        lv_obj_add_flag(_instance->_kbWifi, LV_OBJ_FLAG_HIDDEN);
+        lv_scr_load(_instance->_scrWifi);
+        _instance->runWifiScan();
+    }
+
+    static void wifiRescanCb(lv_event_t*) {
+        if (!_instance) return;
+        lv_obj_add_flag(_instance->_kbWifi, LV_OBJ_FLAG_HIDDEN);
+        _instance->runWifiScan();
+    }
+
+    static void wifiFocusCb(lv_event_t* e) {
+        if (!_instance) return;
+        lv_keyboard_set_textarea(_instance->_kbWifi, lv_event_get_target(e));
+        lv_obj_clear_flag(_instance->_kbWifi, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    static void kbWifiEventCb(lv_event_t* e) {
+        if (!_instance) return;
+        lv_event_code_t code = lv_event_get_code(e);
+        if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
+            lv_obj_add_flag(_instance->_kbWifi, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
+    static void wifiBackCb(lv_event_t*) {
+        if (!_instance) return;
+        _instance->_wifiScanning = false;
+        WiFi.scanDelete();
+        lv_obj_add_flag(_instance->_kbWifi, LV_OBJ_FLAG_HIDDEN);
+        lv_scr_load(_instance->_scrSetup);
+    }
+
+    static void wifiSaveCb(lv_event_t*) {
+        if (!_instance) return;
+        _instance->_wifiScanning = false;
+        WiFi.scanDelete();
+        lv_obj_add_flag(_instance->_kbWifi, LV_OBJ_FLAG_HIDDEN);
+        String newSsid = lv_textarea_get_text(_instance->_taSsid);
+        String newPass = lv_textarea_get_text(_instance->_taPass);
+        newSsid.trim();
+        if (newSsid.length() > 0) {
+            _instance->_sched.saveWifiCredentials(newSsid, newPass);
+        }
+        lv_scr_load(_instance->_scrMain);
+    }
+
+    static void openGpsCb(lv_event_t*) {
+        if (!_instance) return;
+        char latBuf[20], lonBuf[20];
+        snprintf(latBuf, sizeof(latBuf), "%.4f", _instance->_sched.config().latitude);
+        snprintf(lonBuf, sizeof(lonBuf), "%.4f", _instance->_sched.config().longitude);
+        lv_textarea_set_text(_instance->_taLat, latBuf);
+        lv_textarea_set_text(_instance->_taLon, lonBuf);
+        lv_label_set_text(_instance->_lblGpsMsg, "Dezimalgrad (z.B. 50.21 / 8.40)");
+        lv_obj_add_flag(_instance->_kbGps, LV_OBJ_FLAG_HIDDEN);
+        lv_scr_load(_instance->_scrGps);
+    }
+
+    static void gpsFocusCb(lv_event_t* e) {
+        if (!_instance) return;
+        lv_keyboard_set_textarea(_instance->_kbGps, lv_event_get_target(e));
+        lv_obj_clear_flag(_instance->_kbGps, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    static void kbGpsEventCb(lv_event_t* e) {
+        if (!_instance) return;
+        lv_event_code_t code = lv_event_get_code(e);
+        if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
+            lv_obj_add_flag(_instance->_kbGps, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
+    static void gpsBackCb(lv_event_t*) {
+        if (!_instance) return;
+        lv_obj_add_flag(_instance->_kbGps, LV_OBJ_FLAG_HIDDEN);
+        lv_scr_load(_instance->_scrSetup);
+    }
+
+    static void gpsSaveCb(lv_event_t*) {
+        if (!_instance) return;
+        lv_obj_add_flag(_instance->_kbGps, LV_OBJ_FLAG_HIDDEN);
+        String latStr = lv_textarea_get_text(_instance->_taLat);
+        String lonStr = lv_textarea_get_text(_instance->_taLon);
+        latStr.replace(',', '.');
+        lonStr.replace(',', '.');
+        latStr.trim();
+        lonStr.trim();
+
+        char* endLat = nullptr;
+        char* endLon = nullptr;
+        double newLat = strtod(latStr.c_str(), &endLat);
+        double newLon = strtod(lonStr.c_str(), &endLon);
+
+        if (latStr.length() == 0 || lonStr.length() == 0 ||
+            *endLat != '\0' || *endLon != '\0' ||
+            newLat < -65.0 || newLat > 65.0 || newLon < -180.0 || newLon > 180.0) {
+            lv_label_set_text(_instance->_lblGpsMsg, "Ungueltige Koordinaten (-65..65)!");
+            return;
+        }
+
+        _instance->_sched.saveGpsCoordinates(newLat, newLon);
+        _instance->updateScheduleDisplay();
+        lv_scr_load(_instance->_scrMain);
+    }
 };
+
 ShutterUI* ShutterUI::_instance = nullptr;
